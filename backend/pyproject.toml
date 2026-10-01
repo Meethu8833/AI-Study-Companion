@@ -1,0 +1,9 @@
+# Tool configuration only. Dependencies live in requirements.txt.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra --strict-markers -m 'not integration'"
+markers = [
+    "integration: tests that need external services such as PostgreSQL (run with: pytest -m integration)",
+]
