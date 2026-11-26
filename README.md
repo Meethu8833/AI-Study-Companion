@@ -5,14 +5,16 @@ an AI tutor that answers from the uploaded material (RAG), generated quizzes and
 progress tracking, and a clearly labelled web-search fallback when the documents don't
 cover a question.
 
-**Current status: Phase 1 — development foundation only.** There are no AI, RAG, PDF,
-authentication or learning features yet. See [docs/roadmap.md](docs/roadmap.md).
+**Current status: Phase 2: authentication.** Users can register, log in and stay
+logged in across reloads. There are no AI, RAG, PDF or learning features yet. See
+[docs/roadmap.md](docs/roadmap.md).
 
 ## Technology stack
 
 | Area | Tools |
 |---|---|
 | Backend | Python 3.10+, FastAPI, Pydantic v2 + pydantic-settings, SQLAlchemy 2.x, Alembic, pytest |
+| Auth | argon2-cffi (Argon2id), PyJWT, email-validator |
 | Database | PostgreSQL 17 (Docker Compose, development only) |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS v4 |
 | Tooling | Git, Docker Compose, environment variables (`.env`) |
@@ -40,7 +42,9 @@ Two env files are needed, and their database values must match. Neither file is 
 ```bash
 cp .env.example .env                  # read by docker-compose.yml
 cp backend/.env.example backend/.env  # read by the backend and Alembic
-# Now set the same strong POSTGRES_PASSWORD in both files.
+# Now set the same strong POSTGRES_PASSWORD in both files, and in backend/.env set
+# JWT_SECRET_KEY to a long random value:
+#   python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
 
 ## 2. Start PostgreSQL
@@ -75,8 +79,12 @@ Port 8020 is just the port used in these docs; any free port works.
 ```bash
 cd frontend
 npm install
-npm run dev                # http://localhost:5173
+npm run dev                # http://localhost:5173 (use localhost, not 127.0.0.1)
 ```
+
+The frontend calls the API at `http://localhost:8020/api/v1` by default. To change it,
+copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_API_BASE_URL`. If the
+frontend runs on another origin, add it to `CORS_ORIGINS` in `backend/.env`.
 
 ## 5. Run tests
 
@@ -84,7 +92,7 @@ npm run dev                # http://localhost:5173
 cd backend
 source .venv/bin/activate
 pytest                     # unit tests; no database needed
-pytest -m integration      # integration tests; needs PostgreSQL running and backend/.env
+pytest -m integration      # needs PostgreSQL + backend/.env; uses a temporary <db>_test database
 ```
 
 Frontend checks: `npm run build` (type-check + build) and `npm run lint` inside `frontend/`.
@@ -103,6 +111,7 @@ See [docs/database.md](docs/database.md) for conventions.
 ## Documentation
 
 - [docs/architecture.md](docs/architecture.md): system structure and layering
+- [docs/authentication.md](docs/authentication.md): auth flows, tokens, cookies, security notes
 - [docs/database.md](docs/database.md): database setup, sessions, migrations
 - [docs/ai-architecture.md](docs/ai-architecture.md): planned AI/RAG design (not implemented)
 - [docs/decisions.md](docs/decisions.md): decision log

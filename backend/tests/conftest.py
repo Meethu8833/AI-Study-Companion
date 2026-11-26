@@ -14,6 +14,15 @@ if not ENV_FILE.exists():
     os.environ.setdefault("POSTGRES_PASSWORD", "test")
     os.environ.setdefault("POSTGRES_DB", "test")
 
+# Auth settings are always forced for tests, so results never depend on a developer's .env
+# and the real signing secret is never used. Cookies are tested with production flags.
+TEST_FRONTEND_ORIGIN = "http://localhost:5173"
+os.environ["JWT_SECRET_KEY"] = "test-only-signing-key-not-a-real-secret-0123456789"
+os.environ["REFRESH_COOKIE_SECURE"] = "true"
+os.environ["CORS_ORIGINS"] = TEST_FRONTEND_ORIGIN
+os.environ["ACCESS_TOKEN_EXPIRE_MINUTES"] = "15"
+os.environ["REFRESH_TOKEN_EXPIRE_DAYS"] = "7"
+
 from app.main import create_app  # noqa: E402
 
 

@@ -11,6 +11,11 @@ SQLAlchemy==2.0.54
 psycopg[binary]==3.3.6
 alembic==1.20.0
 
+# Authentication: Argon2id password hashing, JWT access tokens, email validation (EmailStr)
+argon2-cffi==25.1.0
+PyJWT==2.15.1
+email-validator==2.3.0
+
 # Testing (httpx2 is the HTTP client used by FastAPI/Starlette TestClient)
 pytest==9.1.1
 httpx2==2.13.1
