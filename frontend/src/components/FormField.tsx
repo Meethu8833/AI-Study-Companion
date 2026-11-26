@@ -37,10 +37,18 @@ export function FormField({ id, label, error, hint, ...inputProps }: FormFieldPr
   )
 }
 
-export function FormAlert({ tone, children }: { tone: 'error' | 'success'; children: string }) {
-  const styles = tone === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-green-200 bg-green-50 text-green-800'
+const ALERT_STYLES = {
+  error: 'border-red-200 bg-red-50 text-red-700',
+  success: 'border-green-200 bg-green-50 text-green-800',
+  warning: 'border-amber-200 bg-amber-50 text-amber-800',
+} as const
+
+export function FormAlert({ tone, children }: { tone: keyof typeof ALERT_STYLES; children: string }) {
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={`rounded-lg border px-3 py-2 text-sm ${styles}`}>
+    <div
+      role={tone === 'success' ? 'status' : 'alert'}
+      className={`rounded-lg border px-3 py-2 text-sm ${ALERT_STYLES[tone]}`}
+    >
       {children}
     </div>
   )

@@ -118,10 +118,14 @@ returns `204`. Idempotent. Other devices' sessions are unaffected.
   `BroadcastChannel` is missing (older Safari, SSR, tests) the listener is a no-op and
   behaviour falls back to the previous expiry-based convergence.
 - **Logout failures are not hidden:** the access token and other tabs are cleared
-  regardless, but if the `/auth/logout` request itself fails the error is rethrown, the
-  logout button leaves its busy state, and the account panel says the device is signed
-  out while the server session may still be active. The UI never reports a server-side
-  revocation that didn't happen.
+  regardless, but if the `/auth/logout` request itself fails the error is rethrown and
+  the user is told the device is signed out while the server session may still be active.
+  The UI never reports a server-side revocation that didn't happen.
+  The message is held by `AuthProvider` (`logoutWarning`) and rendered by `AuthScreen`,
+  **not** by the account panel: clearing the local session immediately switches the app to
+  the logged-out view, which unmounts that panel before it could render anything. The
+  panel keeps a local error only for the case where it stays mounted. The warning is
+  cleared on the next login.
 - **Registration** switches to the login form with the email filled in; the user then
   logs in.
 - `VITE_API_BASE_URL` (see `frontend/.env.example`) sets the API location. Default:
@@ -176,6 +180,9 @@ that origin to `CORS_ORIGINS` locally. For `/me`, paste an access token into "Au
 
 ## Tests
 
+See [testing.md](testing.md) for the full test architecture. For authentication
+specifically:
+
 - `pytest`: unit tests, no database (`tests/core/test_security.py`,
   `tests/core/test_config.py`, `tests/api/test_auth_guards.py`).
 - `pytest -m integration`: creates a temporary `<POSTGRES_DB>_test` database, applies
@@ -184,6 +191,14 @@ that origin to `CORS_ORIGINS` locally. For `/me`, paste an access token into "Au
   `CREATEDB`; the Docker Compose user is a superuser.
 - Tests always use a fixed test-only JWT secret and production cookie flags, regardless
   of `backend/.env`.
+- `npm test` (in `frontend/`): Vitest + jsdom. Nine regression tests pin the session
+  client's cross-tab logout, refresh de-duplication, stale-response handling, bounded 401
+  retry and session restore, plus an assertion that no token reaches Web Storage.
+  Component tests cover login validation and the logout loading/error states.
+- `npm run test:e2e` (in `frontend/`): Playwright/Chromium against a real backend on an
+  isolated `<POSTGRES_DB>_e2e` database with a per-run signing secret. Covers
+  registration, login, invalid credentials, reload restore, logout, the logged-out state,
+  cross-tab logout with two real tabs, refresh behaviour, and a mobile viewport.
 
 ## Required before deployment
 
@@ -215,8 +230,8 @@ blocking work for any internet-facing deployment, not optional polish.
   stay logged in until their access token expires and the refresh fails, as before.
   Tabs on a *different* browser profile or device are never notified; that is
   "log out everywhere", which doesn't exist yet.
-- **No frontend test runner.** The session client's behaviour (cross-tab logout,
-  concurrent refresh, restore) was verified with throwaway Node scripts, not a committed
-  suite; frontend verification in CI is `npm run build` and `npm run lint` only. Adding a
-  runner is a dependency decision that hasn't been taken.
+- **Frontend tests are Chromium-only end-to-end and have no coverage gate.** The
+  session client, the forms and the browser flows are covered by committed suites
+  (see [testing.md](testing.md)), but Firefox and WebKit are not exercised, there is no
+  coverage threshold, and nothing runs in CI yet.
 - **Single signing key, no rotation** (`kid`) support yet.

@@ -180,3 +180,59 @@ Format: **ID: Title** (date, status) · Context · Decision · Consequences
 - **Consequences**: A lost race or a dropped response no longer destroys a valid session,
   and a late success cannot resurrect a session the user has logged out of. Reuse
   detection and family revocation are untouched.
+
+### D-021: Vitest + jsdom + React Testing Library for frontend unit and component tests
+2026-11-26 · Accepted
+- **Context**: D-017 built the session client with no test runner, so its cross-tab,
+  concurrency and restore behaviour was only ever checked with throwaway Node scripts
+  (recorded as a known limitation). That behaviour is subtle — D-020 exists because a
+  review found two real defects in it — and it must not regress silently.
+- **Decision**: **Vitest** as the runner, because it reuses the Vite pipeline the app
+  already builds with (no second transform config, no Babel) and understands the project's
+  TypeScript and `verbatimModuleSyntax` settings as-is. **jsdom** supplies the DOM, and
+  **React Testing Library** + **`@testing-library/user-event`** drive components through
+  real DOM events. Test config lives in a separate `vitest.config.ts`, and `tests/` is a
+  third TypeScript project (`tsconfig.test.json`) so `npm run build` type-checks it.
+  `@testing-library/jest-dom` is deliberately **not** added: every recent version declares
+  `node >= 22` while this project targets Node 20.19+, and Vitest's `expect` with Testing
+  Library's throwing queries covers the same ground.
+- **Consequences**: Four new dev dependencies, no new production dependency. Version
+  choice is constrained by Node 20.19: Vitest 5 and jsdom 30+ require Node >= 22, so
+  Vitest 4.1.12 and jsdom 29.1.1 are pinned. Those pins must be revisited when the project
+  moves to Node 22.
+
+### D-022: Playwright (Chromium) for end-to-end tests, on an isolated database
+2026-11-26 · Accepted
+- **Context**: The parts of authentication most likely to break are the ones jsdom cannot
+  model: a real `HttpOnly` cookie, a real `BroadcastChannel` between two real tabs, and
+  the rotating-refresh handshake against the real backend.
+- **Decision**: **Playwright**, Chromium only for now. `globalSetup` creates and migrates
+  a throwaway `<POSTGRES_DB>_e2e` database, starts a backend on port 8021 with a
+  **per-run generated `JWT_SECRET_KEY`**, and serves the production build on port 5174;
+  teardown drops the database. The real signing secret is never used and the development
+  database is only ever connected to in order to `CREATE`/`DROP` the `_e2e` one. Ports
+  differ from the development ones so a running dev server is never used by accident.
+  `retries: 0` and `workers: 1`: a retry would mask the races these tests exist to catch,
+  and parallel workers would share one database.
+- **Consequences**: Real-browser coverage of the flows that matter, including cross-tab
+  logout. The run needs PostgreSQL, `backend/.env` and a one-off
+  `npx playwright install chromium` (~130 MB), so it is a local/CI step rather than
+  something every contributor runs constantly. Firefox and WebKit remain unexercised.
+
+### D-023: The failed-logout warning is owned by `AuthProvider`, not the account panel
+2026-11-26 · Accepted
+- **Context**: Writing the tests for D-019/D-020 exposed a real defect. `session.logout()`
+  clears the local session even when the server request fails, which moves the app to
+  `unauthenticated` and unmounts `AccountPanel`. The panel set its warning in its own
+  `catch`, guarded by a `mounted` ref — but by then it had already unmounted, so the guard
+  suppressed the message and a failed logout looked exactly like a successful one. The
+  behaviour documented in `authentication.md` ("the UI never reports a server-side
+  revocation that didn't happen") was not actually delivered.
+- **Decision**: `AuthProvider` catches the failure, stores `logoutWarning` on the auth
+  context and rethrows; `AuthScreen` — the view that replaces the panel — renders it, and
+  it is cleared on the next login. `AccountPanel` keeps a local error for the case where
+  it stays mounted. The session client, the state machine and the logout flow itself are
+  unchanged.
+- **Consequences**: The warning survives the view switch that caused it. Covered by a
+  component test against the real `App` + `AuthProvider` and by a Playwright test that
+  aborts the `/auth/logout` request and then proves the server session really did survive.

@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Test artifacts (Playwright reports, traces, screenshots; Vitest coverage)
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/coverage/

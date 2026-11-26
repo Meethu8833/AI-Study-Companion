@@ -15,10 +15,14 @@ frontend run on the host.
 - `backend/`: FastAPI JSON API under `/api/v1` (Python 3.10+, SQLAlchemy 2.x, Alembic,
   pydantic-settings, psycopg 3).
 - `frontend/`: React 19 + TypeScript + Vite 8 + Tailwind v4 (via `@tailwindcss/vite`, no
-  tailwind/PostCSS config). Linter is **oxlint**, not ESLint.
+  tailwind/PostCSS config). Linter is **oxlint**, not ESLint. Tests are Vitest + jsdom +
+  React Testing Library (`vitest.config.ts`) and Playwright (`playwright.config.ts`);
+  `tests/` is its own TS project (`tsconfig.test.json`), so `npm run build` checks it.
+  Version pins are constrained by Node 20.19 (Vitest 4, jsdom 29 — see D-021).
 - `docs/`: `architecture.md`, `database.md`, `authentication.md`, `decisions.md`
   (append-only decision log, `D-NNN` entries), `roadmap.md` (phases, built strictly in
-  order), `ai-architecture.md` (planned RAG design, not implemented).
+  order), `testing.md` (all four test suites), `ai-architecture.md` (planned RAG design,
+  not implemented).
 
 ## Commands
 
@@ -41,8 +45,12 @@ alembic check                                  # models == migrations
 
 # Frontend (from frontend/)
 npm run dev        # http://localhost:5173
-npm run build      # tsc -b type-check + vite build
+npm run build      # tsc -b type-check (src + tests) + vite build
 npm run lint       # oxlint
+npm test           # Vitest unit + component tests (jsdom; no server needed)
+npm run test:watch # the same, in watch mode
+npm run test:e2e   # Playwright/Chromium; builds the app, starts a test backend on 8021
+                   # and an isolated <POSTGRES_DB>_e2e database, then drops it
 ```
 
 ## Backend architecture
@@ -116,8 +124,12 @@ No router or state library: auth state is a React context (`src/auth/AuthProvide
 `useAuth`) over the framework-free `src/auth/session.ts`, which keeps the access token in
 memory only (never Web Storage), de-dupes refreshes in-tab and serializes them across tabs
 with Web Locks, and exposes `authFetch` (one refresh + one retry on 401). API base URL
-comes from `VITE_API_BASE_URL` (`src/api/http.ts`). There is no frontend test runner;
-verification is `npm run build` + `npm run lint`.
+comes from `VITE_API_BASE_URL` (`src/api/http.ts`). Tests: `npm test` (Vitest + jsdom,
+`frontend/tests/unit` and `tests/components`) and `npm run test:e2e` (Playwright/Chromium,
+`frontend/tests/e2e`, needs `npx playwright install chromium` and PostgreSQL); full
+verification is `npm test` + `npm run build` + `npm run lint`. See
+[docs/testing.md](docs/testing.md); a module instance of `src/auth/session.ts` is treated
+as one browser tab in the unit tests.
 TS config is strict about unused locals/params and uses `verbatimModuleSyntax` (use
 `import type` for type-only imports).
 

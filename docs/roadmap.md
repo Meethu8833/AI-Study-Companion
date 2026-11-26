@@ -21,6 +21,8 @@ reviewed. Anything past the current phase is indicative and may change.
 - CORS + Origin-check CSRF protection
 - Frontend login/register screens, in-memory access token, session restore on reload
 - Cross-tab logout (BroadcastChannel) and hardened concurrent-refresh handling
+- Frontend test suites: Vitest/jsdom unit + component tests and Playwright end-to-end
+  tests against an isolated database (see [testing.md](testing.md))
 - See [authentication.md](authentication.md)
 
 Authentication work that must be done before any internet-facing deployment (rate

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { User } from '../auth/types'
 import { useAuth } from '../auth/useAuth'
 
@@ -6,15 +6,14 @@ export function AccountPanel({ user }: { user: User }) {
   const { logout } = useAuth()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const mounted = useRef(true)
 
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
-
+  /**
+   * A failed logout still clears this device, which switches the app to the logged-out
+   * view and unmounts this panel. The warning the user actually sees is therefore
+   * rendered by `AuthScreen` from `logoutWarning` on the auth context. The local `error`
+   * below only covers the case where this panel is still mounted (for example when it is
+   * used outside that top-level swap), so nothing is lost either way.
+   */
   async function handleLogout() {
     if (busy) return
     setBusy(true)
@@ -22,13 +21,8 @@ export function AccountPanel({ user }: { user: User }) {
     try {
       await logout()
     } catch {
-      // The access token is gone either way, but the server session may still be active.
-      if (mounted.current) {
-        setError("Signed out on this device, but the server couldn't be reached to end the session.")
-      }
-    } finally {
-      // On success this component usually unmounts; if it is still mounted, don't leave it busy.
-      if (mounted.current) setBusy(false)
+      setError("Signed out on this device, but the server couldn't be reached to end the session.")
+      setBusy(false)
     }
   }
 

@@ -17,6 +17,7 @@ logged in across reloads. There are no AI, RAG, PDF or learning features yet. Se
 | Auth | argon2-cffi (Argon2id), PyJWT, email-validator |
 | Database | PostgreSQL 17 (Docker Compose, development only) |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS v4 |
+| Frontend tests | Vitest + jsdom + React Testing Library (unit/component), Playwright (end-to-end) |
 | Tooling | Git, Docker Compose, environment variables (`.env`) |
 
 ## Project layout
@@ -88,14 +89,49 @@ frontend runs on another origin, add it to `CORS_ORIGINS` in `backend/.env`.
 
 ## 5. Run tests
 
+### Backend
+
 ```bash
 cd backend
 source .venv/bin/activate
 pytest                     # unit tests; no database needed
 pytest -m integration      # needs PostgreSQL + backend/.env; uses a temporary <db>_test database
+alembic check              # models and migrations in sync
 ```
 
-Frontend checks: `npm run build` (type-check + build) and `npm run lint` inside `frontend/`.
+### Frontend
+
+```bash
+cd frontend
+npm test                   # unit + component tests (Vitest + jsdom); no server needed
+npm run test:watch         # the same tests in watch mode
+npm run build              # type-check (src and tests) + production build
+npm run lint               # oxlint
+```
+
+### Frontend end-to-end tests (real browser)
+
+Install the browser once per machine:
+
+```bash
+cd frontend
+npx playwright install chromium
+```
+
+Then, with PostgreSQL running (`docker compose up -d`) and `backend/.env` in place:
+
+```bash
+npm run test:e2e           # Chromium, headless
+npm run test:e2e:ui        # the same tests in Playwright's interactive UI
+```
+
+The end-to-end run is self-contained: it builds the frontend, serves it on port 5174,
+creates and migrates a throwaway `<POSTGRES_DB>_e2e` database, starts a backend on port
+8021 with a per-run signing secret, and drops the database afterwards. **The development
+database and any accounts in it are never read or modified.** Ports can be overridden with
+`E2E_WEB_PORT` and `E2E_API_PORT`.
+
+See [docs/testing.md](docs/testing.md) for the full picture, including limitations.
 
 ## Database migrations
 
@@ -114,6 +150,7 @@ See [docs/database.md](docs/database.md) for conventions.
 - [docs/authentication.md](docs/authentication.md): auth flows, tokens, cookies, security notes
 - [docs/database.md](docs/database.md): database setup, sessions, migrations
 - [docs/ai-architecture.md](docs/ai-architecture.md): planned AI/RAG design (not implemented)
+- [docs/testing.md](docs/testing.md): test architecture and how to run every suite
 - [docs/decisions.md](docs/decisions.md): decision log
 - [docs/roadmap.md](docs/roadmap.md): phases
 - [AGENTS.md](AGENTS.md): development rules
