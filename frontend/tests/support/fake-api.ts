@@ -98,10 +98,35 @@ export function installFakeApi(handler: Handler): FakeApi {
   }
 }
 
+/**
+ * An empty document library.
+ *
+ * Any test that renders the signed-in `App` needs this: the library loads on mount, and an
+ * unhandled request would surface as an error alert that has nothing to do with what the
+ * test is checking.
+ */
+export function emptyDocumentsResponse(): Response {
+  return jsonResponse({
+    items: [],
+    total: 0,
+    page: 1,
+    page_size: 20,
+    pages: 0,
+    sort: '-created_at',
+    search: null,
+  })
+}
+
+/** True for any request to the documents listing, whatever its query string. */
+export function isDocumentsListing(path: string): boolean {
+  return path.startsWith('/documents?') || path === '/documents'
+}
+
 /** A handler that serves a working session: login, refresh, /me and logout all succeed. */
 export function happyPathHandler(options: { accessToken?: string; user?: User } = {}): Handler {
   const { accessToken = 'access-token', user = TEST_USER } = options
   return (request) => {
+    if (isDocumentsListing(request.path)) return emptyDocumentsResponse()
     switch (request.path) {
       case '/auth/login':
       case '/auth/refresh':

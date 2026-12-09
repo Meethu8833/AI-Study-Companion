@@ -13,8 +13,10 @@ import App from '../../src/App'
 import { AuthProvider } from '../../src/auth/AuthProvider'
 import { installBrowserDoubles } from '../support/browser-doubles'
 import {
+  emptyDocumentsResponse,
   errorResponse,
   installFakeApi,
+  isDocumentsListing,
   jsonResponse,
   TEST_USER,
   tokenResponse,
@@ -35,6 +37,8 @@ describe('logout failure in the running app', () => {
   it('tells the user the server session may still be active', async () => {
     restoreDoubles = installBrowserDoubles()
     api = installFakeApi((request) => {
+      // The signed-in app renders the document library, which loads on mount.
+      if (isDocumentsListing(request.path)) return emptyDocumentsResponse()
       if (request.path === '/auth/refresh') return tokenResponse('access-token')
       if (request.path === '/auth/me') return jsonResponse(TEST_USER)
       if (request.path === '/auth/logout') throw new TypeError('Failed to fetch')
@@ -67,6 +71,8 @@ describe('logout failure in the running app', () => {
     restoreDoubles = installBrowserDoubles()
     let logoutShouldFail = true
     api = installFakeApi((request) => {
+      // The signed-in app renders the document library, which loads on mount.
+      if (isDocumentsListing(request.path)) return emptyDocumentsResponse()
       if (request.path === '/auth/refresh') return tokenResponse('access-token')
       if (request.path === '/auth/me') return jsonResponse(TEST_USER)
       if (request.path === '/auth/login') return tokenResponse('access-token')
@@ -100,6 +106,8 @@ describe('logout failure in the running app', () => {
   it('shows no warning when the logout succeeds', async () => {
     restoreDoubles = installBrowserDoubles()
     api = installFakeApi((request) => {
+      // The signed-in app renders the document library, which loads on mount.
+      if (isDocumentsListing(request.path)) return emptyDocumentsResponse()
       if (request.path === '/auth/refresh') return tokenResponse('access-token')
       if (request.path === '/auth/me') return jsonResponse(TEST_USER)
       if (request.path === '/auth/logout') return new Response(null, { status: 204 })

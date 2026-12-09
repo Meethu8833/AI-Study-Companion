@@ -1,19 +1,24 @@
 /**
- * Playwright global setup: an isolated database and a test-only backend.
+ * Playwright global setup: an isolated database, isolated storage and a test-only backend.
  *
  * Steps:
  *  1. Read the developer's backend/.env for the PostgreSQL connection only.
  *  2. Drop and recreate `<POSTGRES_DB>_e2e`, then apply the Alembic migrations to it.
- *  3. Start uvicorn against that database with a per-run JWT secret on a test-only port.
+ *  3. Create a throwaway document storage directory under the OS temporary directory.
+ *  4. Start uvicorn against that database and that storage with a per-run JWT secret on a
+ *     test-only port.
  *
  * The development database is never connected to except to issue CREATE/DROP DATABASE for
- * the `_e2e` one, so development user data is never read, modified or deleted.
+ * the `_e2e` one, so development user data is never read, modified or deleted. Uploaded
+ * test documents go to the throwaway directory, never to DOCUMENT_STORAGE_ROOT, and only
+ * that directory is removed on teardown.
  */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { API_BASE_URL, API_PORT, backendEnv, E2E_DB_SUFFIX } from './env'
+import { API_BASE_URL, API_PORT, backendEnv, E2E_DB_SUFFIX, E2E_STORAGE_ROOT } from './env'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 export const BACKEND_DIR = join(HERE, '..', '..', '..', 'backend')
@@ -115,6 +120,36 @@ async function waitForHealth(timeoutMs = 30_000): Promise<void> {
   throw new Error(`The test backend did not become healthy on port ${API_PORT}: ${lastError}`)
 }
 
+/**
+ * Create the throwaway storage directory.
+ *
+ * Refuses to touch anything that is not inside the OS temporary directory. Teardown
+ * deletes this path recursively, so the guard is what makes that safe: a misconfigured
+ * E2E_STORAGE_ROOT can never point the delete at a developer's documents.
+ */
+function assertThrowawayStorage(path: string): void {
+  const resolved = resolve(path)
+  const temporaryRoot = resolve(tmpdir())
+  if (!resolved.startsWith(temporaryRoot + '/') || resolved === temporaryRoot) {
+    throw new Error(
+      `Refusing to use ${resolved} as end-to-end document storage: it is not inside ${temporaryRoot}. ` +
+        'Teardown deletes this directory recursively, so it must be a throwaway path.',
+    )
+  }
+}
+
+function createStorageRoot(): void {
+  assertThrowawayStorage(E2E_STORAGE_ROOT)
+  rmSync(E2E_STORAGE_ROOT, { recursive: true, force: true })
+  mkdirSync(E2E_STORAGE_ROOT, { recursive: true, mode: 0o700 })
+}
+
+function removeStorageRoot(): void {
+  // Guarded again at teardown: the check is cheap and the operation is destructive.
+  assertThrowawayStorage(E2E_STORAGE_ROOT)
+  rmSync(E2E_STORAGE_ROOT, { recursive: true, force: true })
+}
+
 let backend: ChildProcess | null = null
 
 export default async function globalSetup(): Promise<() => Promise<void>> {
@@ -138,6 +173,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
   const appEnv = { ...adminEnv, ...backendEnv(testDatabase) }
   migrate(appEnv)
+  createStorageRoot()
 
   backend = spawn(
     pythonExecutable(),
@@ -166,7 +202,8 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         })
       })
     }
-    // Leave no throwaway database behind.
+    // Leave no throwaway database and no uploaded test documents behind.
     manageTestDatabase(adminEnv, testDatabase, 'drop')
+    removeStorageRoot()
   }
 }

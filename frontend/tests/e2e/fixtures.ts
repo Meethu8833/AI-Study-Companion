@@ -75,3 +75,75 @@ export async function readWebStorage(page: Page): Promise<{ local: string; sessi
     return { local: dump(window.localStorage), session: dump(window.sessionStorage) }
   })
 }
+
+// --------------------------------------------------------------------------------------
+// Document fixtures (Phase 3)
+// --------------------------------------------------------------------------------------
+
+/**
+ * A minimal, genuinely valid PDF, built by hand.
+ *
+ * Written out rather than generated with a library so the end-to-end tests add no
+ * dependency, and so the bytes are visible here: this is the real thing the backend's
+ * signature and structure checks run against, not a stub.
+ */
+export function makePdfBytes(options: { pages?: number; marker?: string } = {}): Buffer {
+  const pageCount = options.pages ?? 1
+  const marker = options.marker ?? ''
+
+  const objects: string[] = []
+  // 1: catalog, 2: pages tree, 3..: one page object each, then a shared empty content stream.
+  const pageIds = Array.from({ length: pageCount }, (_unused, index) => 3 + index)
+  const contentId = 3 + pageCount
+
+  objects.push('<< /Type /Catalog /Pages 2 0 R >>')
+  objects.push(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageCount} >>`)
+  for (const _pageId of pageIds) {
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents ${contentId} 0 R /Resources << >> >>`,
+    )
+  }
+  // The marker changes the bytes (and so the SHA-256) without changing the structure,
+  // which is how two *different* documents are produced for the listing tests.
+  const streamBody = marker ? `% ${marker}` : ''
+  objects.push(`<< /Length ${streamBody.length} >>\nstream\n${streamBody}\nendstream`)
+
+  let pdf = '%PDF-1.4\n'
+  const offsets: number[] = []
+  objects.forEach((body, index) => {
+    offsets.push(pdf.length)
+    pdf += `${index + 1} 0 obj\n${body}\nendobj\n`
+  })
+
+  const xrefOffset = pdf.length
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  for (const offset of offsets) {
+    pdf += `${String(offset).padStart(10, '0')} 00000 n \n`
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
+
+  return Buffer.from(pdf, 'latin1')
+}
+
+/** A file payload for Playwright's `setInputFiles`. */
+export function pdfUpload(name: string, options: { pages?: number; marker?: string } = {}) {
+  return { name, mimeType: 'application/pdf', buffer: makePdfBytes(options) }
+}
+
+/** A file that is not a PDF at all, however it is named. */
+export function fakePdfUpload(name = 'not-really.pdf') {
+  return { name, mimeType: 'application/pdf', buffer: Buffer.from('This is plain text, not a PDF.') }
+}
+
+/** Upload one or more files through the library's file input and wait for them to finish. */
+export async function uploadFiles(
+  page: Page,
+  files: Array<{ name: string; mimeType: string; buffer: Buffer }>,
+): Promise<void> {
+  await page.getByLabel('Choose PDF files').setInputFiles(files)
+}
+
+/** The library's document cards, located by their heading. */
+export function documentCard(page: Page, title: string) {
+  return page.getByTestId('document-item').filter({ has: page.getByRole('heading', { name: title }) })
+}
