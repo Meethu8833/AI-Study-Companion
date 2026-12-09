@@ -5,10 +5,16 @@ the principles future AI work must follow and the open decisions still to make. 
 concrete choice (provider, model, vector store) needs approval and an entry in
 `decisions.md`.
 
+Phase 3 delivered the *upload* half of step 1 below — storage, validation and the
+`documents` table — and nothing else. Extraction, chunking and embedding remain unbuilt.
+What Phase 3 already provides for them (`page_count`, `checksum`, `original_filename`, a
+widening `status` column, and a streaming storage interface) is listed under "Phase 4
+integration" in [document-management.md](document-management.md).
+
 ## Planned capabilities
 
-1. **Document ingestion**: upload PDF → extract text (per page) → split into chunks →
-   embed → store with metadata.
+1. **Document ingestion**: upload PDF *(built, Phase 3)* → extract text (per page) →
+   split into chunks → embed → store with metadata *(all Phase 4)*.
 2. **Retrieval-augmented tutor (RAG)**: retrieve relevant chunks for a question, answer
    grounded in them, and cite sources.
 3. **Quizzes and flashcards**: generated from retrieved document content.
@@ -60,8 +66,8 @@ web fallback) rather than inventing an answer.
 | LLM provider / model | hosted API vs. local model |
 | Embedding model | hosted vs. local, dimension size |
 | Vector store | `pgvector` in the existing PostgreSQL vs. a dedicated store |
-| PDF extraction | text-layer extraction library; OCR for scanned PDFs |
+| PDF extraction | text-layer extraction library; OCR for scanned PDFs. pypdf is already a dependency and can extract text; faster alternatives such as PyMuPDF carry an AGPL/commercial licence question that D-024 deliberately left open |
 | Chunking strategy | size, overlap, page-boundary handling |
-| Background processing | how long-running ingestion jobs run |
+| Background processing | how long-running ingestion jobs run. Nothing exists yet: Phase 3 introduced no Celery or Redis, and the choice interacts with Phase 3's single-instance local storage — a worker on another host cannot read local files |
 | Web search provider | API choice, rate limits, cost |
 | Evaluation | how to measure answer grounding and citation accuracy |

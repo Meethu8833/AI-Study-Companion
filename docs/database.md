@@ -43,6 +43,24 @@ varchar(255) (Argon2id) · `is_active` bool default `true` · `created_at`, `upd
 Constraints: `uq_users_email`, `ck_users_email_normalized` (`email = lower(btrim(email))`,
 so uniqueness can't be bypassed with case or spaces), `ck_users_name_not_blank`.
 
+**`documents`**: one uploaded PDF. `id` UUID PK · `user_id` FK → `users.id`
+**`ON DELETE RESTRICT`** · `title` varchar(255) · `original_filename` varchar(255) ·
+`storage_key` varchar(255) (internal storage locator, **never exposed by the API**) ·
+`mime_type` varchar(127) · `file_size` bigint · `checksum` varchar(64) (hex SHA-256) ·
+`page_count` integer · `status` varchar(32) (only `uploaded` in Phase 3) · `created_at`,
+`updated_at`.
+Constraints: `uq_documents_user_id_checksum` (a user cannot upload the same bytes twice;
+**scoped to the owner**, so different users may upload identical files and no row leaks
+another user's documents), `uq_documents_storage_key`, and CHECKs for positive
+`file_size`/`page_count`, non-blank `title`/`original_filename`, a 64-character `checksum`
+and a known `status`.
+Indexes: `ix_documents_user_id_created_at` (default listing and the ownership filter —
+`user_id` is leftmost, so no separate `user_id` index is needed) and
+`ix_documents_user_id_title_lower` (case-insensitive title search and ordering).
+⚠️ `RESTRICT`, not `CASCADE`, on purpose: a cascade would drop these rows and orphan their
+files on disk with nothing left to identify them, so account deletion must remove stored
+files first (D-027). See [document-management.md](document-management.md).
+
 **`refresh_sessions`**: one row per issued refresh token. `id` UUID PK · `user_id` FK →
 `users.id` `ON DELETE CASCADE` (indexed) · `family_id` UUID (indexed; all rotations of
 one login share it) · `token_hash` varchar(64) SHA-256 hex,
@@ -58,6 +76,7 @@ one login share it) · `token_hash` varchar(64) SHA-256 hex,
 - History starts with `a86ec448672e: initial empty baseline`, an intentionally empty
   revision that proves the setup works.
 - `416180de8ddf: add users and refresh sessions` (Phase 2).
+- `2d2eec0a39e8: add documents` (Phase 3).
 - `env.py` uses a connection passed in `config.attributes["connection"]` when present.
   The integration tests use this to migrate their own test database.
 
@@ -81,6 +100,16 @@ every migration implements `downgrade()`.
 database at the end. It also checks that the migrations downgrade/upgrade cleanly and
 that models and migrations match (`alembic check`). The database user needs permission
 to create databases.
+
+`documents` is named explicitly in the `TRUNCATE` list: its `user_id` foreign key is
+`ON DELETE RESTRICT`, so a `CASCADE` from `users` would not reach it and leftover rows
+would break the next test.
+
+Tests that store files also get a per-test storage directory under pytest's `tmp_path`
+(the `storage`/`storage_root` fixtures override `get_document_storage`), so the configured
+`DOCUMENT_STORAGE_ROOT` is never read or written by a test. The Playwright suite uses its
+own `<POSTGRES_DB>_e2e` database plus a throwaway storage directory under the OS temporary
+directory, removed on teardown behind a guard that refuses to delete anything outside it.
 
 ## Future considerations (not decided)
 
