@@ -103,6 +103,22 @@ class TestCors:
         assert response.headers["access-control-allow-origin"] == TEST_FRONTEND_ORIGIN
         assert response.headers["access-control-allow-credentials"] == "true"
 
+    def test_content_disposition_is_exposed_to_the_browser(self, client: TestClient) -> None:
+        """Without this, a cross-origin caller can read the body but not the filename.
+
+        The frontend's download button does not depend on it — it names the file from the
+        document title — but a header no client can read is one nothing can rely on.
+        """
+        # Starlette puts `expose_headers` on the actual response, not on the preflight, so
+        # this is a real GET. It 401s without a token, which is fine: the CORS headers are
+        # added by the middleware regardless of the status.
+        response = client.get(
+            "/api/v1/documents/00000000-0000-0000-0000-000000000000/download",
+            headers={"Origin": TEST_FRONTEND_ORIGIN},
+        )
+
+        assert "Content-Disposition" in response.headers["access-control-expose-headers"]
+
     def test_other_origins_get_no_cors_grant(self, client: TestClient) -> None:
         response = client.options(
             "/api/v1/auth/login",

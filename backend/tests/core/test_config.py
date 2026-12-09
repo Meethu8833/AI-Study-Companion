@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -52,3 +53,52 @@ def test_insecure_cookie_is_allowed_in_development_only() -> None:
 
 def test_refresh_cookie_is_scoped_to_the_auth_endpoints() -> None:
     assert _settings().refresh_cookie_path == "/api/v1/auth"
+
+
+# --------------------------------------------------------------------------------------
+# Document settings (Phase 3)
+# --------------------------------------------------------------------------------------
+
+
+def test_document_settings_have_safe_defaults() -> None:
+    settings = _settings()
+    assert settings.MAX_UPLOAD_SIZE_BYTES == 52_428_800  # 50 MiB
+    assert settings.MAX_PDF_PAGES == 5_000
+    assert settings.DOCUMENT_STORAGE_ROOT == "var/documents"
+
+
+def test_the_upload_limit_must_be_positive() -> None:
+    with pytest.raises(ValidationError):
+        _settings(MAX_UPLOAD_SIZE_BYTES=0)
+    with pytest.raises(ValidationError):
+        _settings(MAX_UPLOAD_SIZE_BYTES=-1)
+
+
+def test_the_page_limit_must_be_positive() -> None:
+    with pytest.raises(ValidationError):
+        _settings(MAX_PDF_PAGES=0)
+
+
+def test_the_upload_limit_is_configurable() -> None:
+    assert _settings(MAX_UPLOAD_SIZE_BYTES=1024).MAX_UPLOAD_SIZE_BYTES == 1024
+
+
+def test_a_relative_storage_root_resolves_against_the_backend_directory() -> None:
+    """So the storage location does not depend on the working directory uvicorn was started in."""
+    path = _settings(DOCUMENT_STORAGE_ROOT="var/documents").document_storage_path
+    assert path.is_absolute()
+    assert path.name == "documents"
+    assert path.parent.name == "var"
+    assert path.parent.parent.name == "backend"
+
+
+def test_an_absolute_storage_root_is_used_as_given(tmp_path: Path) -> None:
+    """A deployment pointing at a mounted volume must not have its path rewritten."""
+    assert _settings(DOCUMENT_STORAGE_ROOT=str(tmp_path)).document_storage_path == tmp_path.resolve()
+
+
+def test_the_storage_root_is_never_a_served_directory() -> None:
+    """The default must not be somewhere Vite would publish as a static asset."""
+    path = str(_settings().document_storage_path)
+    for served in ("frontend/public", "frontend/dist"):
+        assert served not in path
