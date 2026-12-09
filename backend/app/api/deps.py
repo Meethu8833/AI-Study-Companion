@@ -11,8 +11,16 @@ from app.core.security import InvalidTokenError, decode_access_token
 from app.db.session import get_db
 from app.models import User
 from app.services import auth as auth_service
+from app.storage import DocumentStorage, get_document_storage
 
 DbSession = Annotated[Session, Depends(get_db)]
+
+#: The configured document storage backend, as a dependency.
+#:
+#: A dependency rather than a direct ``get_document_storage()`` call in the endpoints, so
+#: tests can point it at a throwaway directory with ``app.dependency_overrides`` — the same
+#: way they redirect the database — instead of reaching into an ``lru_cache``.
+Storage = Annotated[DocumentStorage, Depends(get_document_storage)]
 
 _bearer_scheme = HTTPBearer(auto_error=False, description="Access token from /auth/login or /auth/refresh")
 

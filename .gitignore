@@ -27,3 +27,8 @@ dist/
 
 # Logs
 *.log
+
+# Uploaded document storage and temporary upload artifacts (never committed; see
+# docs/document-management.md). The path follows DOCUMENT_STORAGE_ROOT.
+backend/var/
+*.part

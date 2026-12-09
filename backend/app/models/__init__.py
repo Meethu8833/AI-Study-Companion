@@ -5,7 +5,8 @@ runs autogenerate.
 """
 
 from app.db.base import Base
+from app.models.document import Document
 from app.models.refresh_session import RefreshSession
 from app.models.user import User
 
-__all__ = ["Base", "RefreshSession", "User"]
+__all__ = ["Base", "Document", "RefreshSession", "User"]

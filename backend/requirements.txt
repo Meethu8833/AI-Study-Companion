@@ -19,3 +19,12 @@ email-validator==2.3.0
 # Testing (httpx2 is the HTTP client used by FastAPI/Starlette TestClient)
 pytest==9.1.1
 httpx2==2.13.1
+
+# Documents (Phase 3)
+# Multipart/form-data parsing for FastAPI UploadFile. Required by Starlette's form parser,
+# which raises an informative ImportError without it; FastAPI does not depend on it itself.
+# 0.0.32 is the current release and declares requires-python >=3.10, matching this project.
+python-multipart==0.0.32
+# PDF structure validation and page counting. BSD-3-Clause, pure Python, no native build.
+# Chosen over PyMuPDF, which is AGPL-3.0-or-commercial (see docs/decisions.md D-024).
+pypdf==7.1.1

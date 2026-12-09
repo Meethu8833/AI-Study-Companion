@@ -40,6 +40,15 @@ class Settings(BaseSettings):
     # cookie-authenticated auth endpoints (Origin check). Comma-separated in the environment.
     CORS_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
 
+    # --- Documents (Phase 3, see docs/document-management.md) ---
+    # Largest accepted upload, in bytes. Enforced while streaming, not from Content-Length.
+    MAX_UPLOAD_SIZE_BYTES: int = Field(default=52_428_800, gt=0)  # 50 MiB
+    # Where uploaded files are written. Resolved relative to the backend directory when not
+    # absolute. Must stay outside any publicly served directory: it is never mounted as static.
+    DOCUMENT_STORAGE_ROOT: str = "var/documents"
+    # Upper bound on pages accepted from one PDF, as a parser-resource guard.
+    MAX_PDF_PAGES: int = Field(default=5_000, gt=0)
+
     @field_validator("JWT_SECRET_KEY")
     @classmethod
     def _secret_long_enough(cls, value: SecretStr) -> SecretStr:
@@ -83,6 +92,18 @@ class Settings(BaseSettings):
             port=self.POSTGRES_PORT,
             database=self.POSTGRES_DB,
         )
+
+    @property
+    def document_storage_path(self) -> Path:
+        """Absolute storage root. Relative values resolve against the backend directory.
+
+        Returned as a resolved path so the storage layer can verify that every key it is
+        asked for stays inside this directory.
+        """
+        configured = Path(self.DOCUMENT_STORAGE_ROOT).expanduser()
+        if not configured.is_absolute():
+            configured = ENV_FILE.parent / configured
+        return configured.resolve()
 
     @property
     def refresh_cookie_path(self) -> str:
