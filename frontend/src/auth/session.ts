@@ -8,7 +8,7 @@
  *   the server rotates the refresh token and treats reuse of an old one as theft.
  * - Logout is broadcast to other tabs over a BroadcastChannel that carries no token or user data.
  */
-import { ApiError, apiFetch, toApiError } from '../api/http'
+import { ApiError, API_BASE_URL, apiFetch, NETWORK_ERROR_MESSAGE, toApiError } from '../api/http'
 import type { TokenResponse, User } from './types'
 
 const REFRESH_LOCK_NAME = 'ai-study-companion:auth-refresh'
@@ -155,6 +155,133 @@ export async function authFetch(path: string, init: RequestInit = {}): Promise<R
     return response
   }
   return send(retryToken)
+}
+
+/**
+ * Upload progress reported by {@link authUpload}.
+ *
+ * `determinate` is false when the browser gives no usable total, in which case `loaded` is
+ * still meaningful but `fraction` must not be shown as a percentage. No percentage is ever
+ * invented from elapsed time.
+ */
+export type UploadProgress = {
+  loaded: number
+  total: number | null
+  /** 0..1, only when `determinate` is true. */
+  fraction: number | null
+  determinate: boolean
+}
+
+export type UploadOptions = {
+  body: FormData
+  signal?: AbortSignal
+  onProgress?: (progress: UploadProgress) => void
+}
+
+export type UploadResult = {
+  status: number
+  /** Parsed JSON body, or null when the response had none. */
+  body: unknown
+}
+
+export class UploadAbortedError extends Error {
+  constructor() {
+    super('Upload cancelled.')
+    this.name = 'UploadAbortedError'
+  }
+}
+
+/**
+ * One XMLHttpRequest with the access token attached.
+ *
+ * `fetch` cannot report upload progress, so uploads use XHR. It deliberately shares all of
+ * this module's state rather than managing its own: the same in-memory `accessToken`, the
+ * same de-duplicated `refreshAccessToken()` and the same `endSession()`. There is no second
+ * token store and no second refresh path, so an upload cannot trigger the duplicate
+ * rotation that the server treats as token theft (D-014/D-020).
+ */
+function sendUpload(path: string, token: string, options: UploadOptions): Promise<UploadResult> {
+  return new Promise<UploadResult>((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    request.open('POST', `${API_BASE_URL}${path}`)
+    request.setRequestHeader('Authorization', `Bearer ${token}`)
+    // Content-Type is deliberately not set: the browser must add the multipart boundary.
+    request.responseType = 'text'
+
+    const abort = () => request.abort()
+    options.signal?.addEventListener('abort', abort, { once: true })
+
+    const cleanUp = () => options.signal?.removeEventListener('abort', abort)
+
+    if (options.onProgress) {
+      request.upload.addEventListener('progress', (event) => {
+        // lengthComputable is false for some proxies and for chunked bodies; in that case
+        // the caller shows an indeterminate state rather than a made-up number.
+        const determinate = event.lengthComputable && event.total > 0
+        options.onProgress?.({
+          loaded: event.loaded,
+          total: determinate ? event.total : null,
+          fraction: determinate ? event.loaded / event.total : null,
+          determinate,
+        })
+      })
+    }
+
+    request.addEventListener('load', () => {
+      cleanUp()
+      let body: unknown = null
+      try {
+        body = request.responseText ? JSON.parse(request.responseText) : null
+      } catch {
+        body = null
+      }
+      resolve({ status: request.status, body })
+    })
+    request.addEventListener('error', () => {
+      cleanUp()
+      reject(new ApiError(0, NETWORK_ERROR_MESSAGE))
+    })
+    request.addEventListener('abort', () => {
+      cleanUp()
+      reject(new UploadAbortedError())
+    })
+    request.addEventListener('timeout', () => {
+      cleanUp()
+      reject(new ApiError(0, NETWORK_ERROR_MESSAGE))
+    })
+
+    request.send(options.body)
+  })
+}
+
+/**
+ * Upload a file to a protected endpoint with real progress, refreshing once on a 401.
+ *
+ * Mirrors `authFetch`'s contract: at most one refresh and at most one retry, so a dead
+ * session fails fast instead of looping. A retry re-sends the body, which is safe here
+ * because the server rejects a duplicate upload by checksum.
+ */
+export async function authUpload(path: string, options: UploadOptions): Promise<UploadResult> {
+  if (options.signal?.aborted) throw new UploadAbortedError()
+
+  const firstToken = accessToken ?? (await refreshAccessToken()) ?? accessToken
+  if (!firstToken) {
+    endSession()
+    throw new ApiError(401, 'Your session has ended. Please log in again.')
+  }
+
+  const result = await sendUpload(path, firstToken, options)
+  if (result.status !== 401) return result
+
+  const retryToken =
+    accessToken && accessToken !== firstToken
+      ? accessToken
+      : ((await refreshAccessToken()) ?? (accessToken !== firstToken ? accessToken : null))
+  if (!retryToken) {
+    endSession()
+    return result
+  }
+  return sendUpload(path, retryToken, options)
 }
 
 export async function fetchCurrentUser(): Promise<User> {

@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 dist
+dist-acceptance
 dist-ssr
 *.local
 
@@ -29,3 +30,11 @@ dist-ssr
 /blob-report/
 /playwright/.cache/
 /coverage/
+# Manual acceptance-run artefacts. Videos and traces go under /test-results/ above and so
+# are already ignored. The checkpoint screenshots live OUTSIDE test-results/ on purpose:
+# Playwright empties a config's outputDir at the start of a run, and the standard suite's
+# default outputDir is test-results/ — so anything under it, at any depth, is deleted by a
+# plain `npm run test:e2e`. These are meant to be looked at after the run, so they get
+# their own directory. Large; never commit them.
+/acceptance-screenshots/
+

@@ -11,9 +11,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "test:acceptance": "E2E_API_PORT=8031 E2E_WEB_PORT=5184 E2E_DB_SUFFIX=_acceptance playwright test --config=playwright.acceptance.config.ts --headed"
   },
   "dependencies": {
+    "pdfjs-dist": "5.5.207",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },
